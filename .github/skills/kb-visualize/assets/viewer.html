@@ -1,0 +1,865 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knowledge base map</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --ink:#1c2330; --muted:#667085; --line:#d9dee7; --hover:#eef2f7;
+  --accent:#2f5fd0; --sel:#f0b429;
+  --c-entry:#2f6fde; --c-service:#128a7e; --c-data:#b7791f; --c-type:#7c4dbb; --c-infra:#5c7a3a; --c-other:#7a8597; --c-box:#4a5568;
+  --e-call:#55627a; --e-type:#8a63c9; --e-data:#c08a1e; --e-http:#2f6fde; --e-event:#2c9a55; --e-mix:#8a94a6;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#12151b; --panel:#1a1f28; --ink:#e6e9ef; --muted:#98a2b3; --line:#2c3442; --hover:#232a36;
+    --accent:#7aa2ff; --sel:#f5c451;
+    --c-entry:#6b9bff; --c-service:#3fc1b2; --c-data:#e0a84a; --c-type:#b08cf0; --c-infra:#9bbf6e; --c-other:#9aa5b8; --c-box:#aab4c5;
+    --e-call:#a3aec2; --e-type:#b08cf0; --e-data:#e0a84a; --e-http:#6b9bff; --e-event:#5fcf87; --e-mix:#7d889b; }
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);
+  display:grid;grid-template:48px 1fr / 270px 1fr 380px;grid-template-areas:"head head head" "left main right";overflow:hidden}
+header{grid-area:head;display:flex;align-items:center;gap:12px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line);min-width:0}
+header h1{font-size:15px;margin:0;white-space:nowrap}
+#crumbs{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+#crumbs a{color:var(--accent);cursor:pointer;text-decoration:none}
+#crumbs a:hover{text-decoration:underline}
+#searchbox{position:relative}
+#q{width:300px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+#results{position:absolute;right:0;top:36px;width:460px;max-height:70vh;overflow:auto;background:var(--panel);border:1px solid var(--line);
+  border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,.25);z-index:20;display:none}
+#results div{padding:7px 10px;cursor:pointer;border-bottom:1px solid var(--line)}
+#results div:hover,#results div.on{background:var(--hover)}
+#results small{color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+aside{background:var(--panel);overflow:auto;min-height:0}
+#left{grid-area:left;border-right:1px solid var(--line)}
+#right{grid-area:right;border-left:1px solid var(--line);padding:14px 16px 40px}
+main{grid-area:main;position:relative;min-width:0;min-height:0}
+#g{width:100%;height:100%;display:block;cursor:grab;user-select:none}
+#g.drag{cursor:grabbing}
+.tabs{display:flex;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:2}
+.tabs button{flex:1;padding:9px 4px;border:0;background:none;color:var(--muted);font:inherit;cursor:pointer;border-bottom:2px solid transparent}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+#list{padding:6px 4px 30px}
+.row{padding:3px 8px;cursor:pointer;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row:hover{background:var(--hover)}
+.row.on{background:var(--hover);font-weight:600}
+.row .tw{display:inline-block;width:14px;color:var(--muted)}
+.row small{color:var(--muted)}
+.grp{padding:10px 8px 3px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+h2{font-size:17px;margin:0 0 4px;word-break:break-word}
+h3{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:18px 0 6px}
+p{margin:6px 0}
+.path{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);color:var(--muted);margin:0 4px 4px 0}
+.badge.warn{color:#b54708;border-color:#f0b47a}
+.sum{font-size:14px;margin:8px 0}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.btn{padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;cursor:pointer;text-decoration:none;font-size:13px}
+.btn:hover{border-color:var(--accent)}
+.btn.pri{background:var(--accent);color:#fff;border-color:var(--accent)}
+ul.l{list-style:none;margin:0;padding:0}
+ul.l li{padding:3px 0;border-bottom:1px dashed var(--line);word-break:break-word}
+ul.l li small{color:var(--muted)}
+.go{color:var(--accent);cursor:pointer}
+.go:hover{text-decoration:underline}
+code{font:12px ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--hover);padding:1px 4px;border-radius:3px;word-break:break-word}
+.sig{display:block;padding:6px 8px;margin:6px 0}
+table.io{border-collapse:collapse;width:100%;font-size:12.5px}
+table.io td,table.io th{border-bottom:1px solid var(--line);padding:4px 6px 4px 0;text-align:left;vertical-align:top}
+#legend{position:absolute;left:10px;bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px;display:flex;gap:12px;flex-wrap:wrap;max-width:calc(100% - 20px)}
+#legend label{display:flex;align-items:center;gap:5px;cursor:pointer;white-space:nowrap}
+#legend i{display:inline-block;width:18px;height:3px;border-radius:2px}
+#tools{position:absolute;right:10px;top:10px;display:flex;gap:6px}
+#note{position:absolute;left:10px;top:10px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12.5px;max-width:60%;display:none}
+#boot{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);z-index:30}
+#boot div{max-width:520px;padding:28px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+#err{position:fixed;left:0;right:0;bottom:0;background:#b42318;color:#fff;padding:6px 12px;font-size:12px;z-index:99;display:none;white-space:pre-wrap}
+/* graph */
+.node{cursor:pointer}
+.node rect.b{fill:var(--panel);stroke:var(--line);stroke-width:1.2}
+.node:hover rect.b{stroke:var(--accent)}
+.node.sel rect.b{stroke:var(--sel);stroke-width:3}
+.node.center rect.b{stroke:var(--accent);stroke-width:3}
+.node.ghost rect.b{stroke-dasharray:5 4;fill:none}
+.node.stub{opacity:.55}
+.node.dim{opacity:.25}
+.node text{fill:var(--ink);font-size:13px;pointer-events:none}
+.node text.s{fill:var(--muted);font-size:11px}
+.node .ep{fill:var(--c-entry)}
+.edge{fill:none;stroke-width:1.4;opacity:.8}
+.edge.inf{stroke-dasharray:5 4}
+.edge.dim{opacity:.12}
+.edge.hot{opacity:1;stroke-width:2.6}
+.hit{fill:none;stroke:transparent;stroke-width:12;cursor:pointer}
+.colhead{fill:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Knowledge base map</h1>
+  <div id="crumbs"></div>
+  <div id="searchbox"><input id="q" placeholder="Search files, methods, flows, endpoints…  ( / )" autocomplete="off"><div id="results"></div></div>
+</header>
+<aside id="left">
+  <div class="tabs"><button data-tab="tree" class="on">Explore</button><button data-tab="flows">Flows</button><button data-tab="tours">Tours</button></div>
+  <div id="list"></div>
+</aside>
+<main>
+  <svg id="g"><defs></defs><g id="vp"></g></svg>
+  <div id="note"></div>
+  <div id="tools"><button class="btn" id="up">↑ Up a level</button><button class="btn" id="fit">Fit</button></div>
+  <div id="legend"></div>
+  <div id="boot"><div>
+    <h2>Loading the knowledge base…</h2>
+    <p id="bootmsg" class="path">Reading packaged data.</p>
+    <div id="pick" style="display:none">
+      <p>No packaged data was found next to this page. Either run the <code>kb-visualize</code> skill (it writes <code>_viewer/data/</code>), or choose the knowledge base folder and this page will read the Markdown directly. Nothing leaves your machine.</p>
+      <p><input type="file" id="dir" webkitdirectory multiple></p>
+    </div>
+  </div></div>
+</main>
+<aside id="right"></aside>
+<div id="err"></div>
+<script>
+'use strict';
+window.onerror = function (m, s, l) { const e = document.getElementById('err'); e.style.display = 'block'; e.textContent += m + ' (line ' + l + ')\n'; };
+
+/* ================= data intake ================= */
+const KB = window.KB = { raw: [], man: null, doc(p, t) { this.raw.push([p, t]); }, manifest(m) { this.man = m; } };
+
+/* ================= model ================= */
+const N = new Map(), LOW = new Map();           // nodes by id; lower-case id -> id
+const E = [], OUT = new Map(), INN = new Map(); // edges and adjacency
+const FLOWS = new Map(), TOURS = [], PEND = [], EXPO = new Map(), TABLES = new Map(), IO = new Map();
+const STATS = { docs: 0, broken: 0 };
+const AREAS = ['backend', 'frontend', 'infrastructure'];
+const REL = new Set(['calls', 'uses', 'depends-on', 'reads', 'writes', 'http', 'publishes', 'subscribes', 'config', 'unresolved', 'called-by', 'used-by', 'flow']);
+const DERIVED = new Set(['called-by', 'used-by', 'flow']);
+const CAT = { calls: 'call', uses: 'type', 'depends-on': 'type', input: 'type', output: 'type', reads: 'data', writes: 'data', http: 'http', publishes: 'event', subscribes: 'event' };
+const CATS = [['call', 'calls'], ['type', 'uses a type / depends on'], ['data', 'reads or writes data'], ['http', 'HTTP'], ['event', 'events']];
+const VERB = { calls: 'calls', uses: 'uses', 'depends-on': 'depends on', input: 'takes as input', output: 'returns', reads: 'reads', writes: 'writes', http: 'calls over HTTP', publishes: 'publishes to', subscribes: 'subscribes to' };
+
+function mk(id, kind, name, parent) {
+  let n = N.get(id); if (n) return n;
+  n = { id, kind, name, parent, kids: [], files: 0 };
+  N.set(id, n); LOW.set(id.toLowerCase(), id);
+  if (parent !== null) N.get(parent).kids.push(id);
+  return n;
+}
+function ensurePath(id, leafKind) {
+  const parts = id.split('/'); let cur = '', parent = '';
+  for (let i = 0; i < parts.length; i++) {
+    cur = i ? cur + '/' + parts[i] : parts[i];
+    const last = i === parts.length - 1;
+    const kind = last && leafKind ? leafKind : (i === 0 ? 'area' : (i === 1 && AREAS.includes(parts[0]) ? 'repo' : 'dir'));
+    mk(cur, kind, parts[i], parent); parent = cur;
+  }
+  return N.get(id);
+}
+function findId(id) { return N.has(id) ? id : (LOW.get(id.toLowerCase()) || null); }
+function unq(s) { s = s.trim(); return /^".*"$|^'.*'$/.test(s) ? s.slice(1, -1) : s; }
+function fmVal(v) { v = v.trim(); if (v[0] === '[') { try { return JSON.parse(v); } catch (e) { return v.slice(1, -1).split(',').map(unq).filter(Boolean); } } return unq(v); }
+function arr(v) { return Array.isArray(v) ? v : (v ? [v] : []); }
+function fmParse(lines) {
+  const fm = {}; let i = 0, key = null, m;
+  if ((lines[0] || '').trim() !== '---') return [fm, 0];
+  for (i = 1; i < lines.length && lines[i].trim() !== '---'; i++) {
+    if ((m = /^([A-Za-z_][\w-]*):\s*(.*)$/.exec(lines[i]))) { key = m[1]; fm[key] = fmVal(m[2]); }
+    else if (key && (m = /^\s+-\s+(.*)$/.exec(lines[i]))) { if (!Array.isArray(fm[key])) fm[key] = []; fm[key].push(unq(m[1])); }
+  }
+  return [fm, i + 1];
+}
+const RELRE = /^\s*-\s+([a-z-]+):\s+(.*)$/;
+function parseRel(rest) {
+  const r = {}; let m;
+  if ((m = /^\[([^\]]*)\]\(([^)\s]+)\)/.exec(rest))) { r.label = m[1]; r.href = m[2]; rest = rest.slice(m[0].length); }
+  else if ((m = /^`([^`]*)`/.exec(rest))) { r.name = m[1]; rest = rest.slice(m[0].length); }
+  else return null;
+  if ((m = /·\s*L(\d+)/.exec(rest))) r.line = +m[1];
+  r.inf = /·\s*inferred/.test(rest);
+  if ((m = /—\s*(.*)$/.exec(rest))) r.note = m[1];
+  return r;
+}
+function linksIn(s) { const out = []; const re = /\[[^\]]*\]\(([^)\s]+)\)/g; let m; while ((m = re.exec(s))) out.push(m[1]); return out; }
+function splitRow(ln) { return ln.replace(/\\\|/g, '\u0001').split('|').slice(1, -1).map(c => c.replace(/\u0001/g, '|').trim()); }
+
+function parseBody(path, lines, i, owner, isDir) {
+  const base = path.replace(/\.md$/, '');
+  let sec = '', unit = null, relSeen = false, m;
+  for (; i < lines.length; i++) {
+    const ln = lines[i];
+    if ((m = /^##\s+(.*)$/.exec(ln))) { sec = m[1].trim(); unit = null; continue; }
+    if ((m = /^###\s+(.*)$/.exec(ln))) {
+      const h = m[1].trim(); unit = mk(base + '#' + h, 'unit', h, owner.id);
+      unit.sec = sec; unit.doc = path; unit.desc = []; unit.cfg = isDir; relSeen = false; continue;
+    }
+    if (/^#\s/.test(ln)) continue;
+    if ((m = RELRE.exec(ln)) && REL.has(m[1])) {
+      relSeen = true; if (DERIVED.has(m[1])) continue;
+      const r = parseRel(m[2]); if (r) { r.from = (unit || owner).id; r.type = m[1]; r.doc = path; PEND.push(r); }
+      continue;
+    }
+    if (sec === 'Data dependencies' && ln[0] === '|') {
+      const c = splitRow(ln), a = /\]\(#([^)]+)\)/.exec(c[0] || '');
+      if (a && c.length >= 3) {
+        const from = base + '#' + a[1];
+        IO.set(from.toLowerCase(), { i: c[1], o: c[2] });
+        linksIn(c[1]).forEach(h => PEND.push({ from, type: 'input', href: h, doc: path }));
+        linksIn(c[2]).forEach(h => PEND.push({ from, type: 'output', href: h, doc: path }));
+      }
+      continue;
+    }
+    if (unit) {
+      if (!unit.sig && !unit.desc.length && /^`/.test(ln)) {
+        unit.sig = ln; if (isDir) { const f = /^`([^`]+)`/.exec(ln); if (f) unit.name = f[1]; }
+      } else if (!relSeen && ln.trim() && ln[0] !== '|') unit.desc.push(ln.trim());
+    } else if (/^\*\*Defines:\*\*/.test(ln)) owner.defines = ln.replace(/^\*\*Defines:\*\*\s*/, '');
+  }
+}
+function parseSteps(path, lines, i, onlySec) {
+  const steps = [], story = []; let sec = '', m; const stack = [];
+  for (; i < lines.length; i++) {
+    const ln = lines[i];
+    if ((m = /^##\s+(.*)$/.exec(ln))) { sec = m[1].trim(); continue; }
+    if (sec === 'What happens' && ln.trim()) story.push(ln.trim());
+    if (onlySec && sec !== onlySec) continue;
+    if ((m = /^(\s*)(\d+)\.\s+\[([^\]]*)\]\(([^)\s]+)\)(?:\s*—\s*(.*))?/.exec(ln))) {
+      const ind = m[1].length;
+      while (stack.length && stack[stack.length - 1].ind >= ind) stack.pop();
+      const num = (stack.length ? stack[stack.length - 1].num + '.' : '') + m[2];
+      const st = { num, label: m[3], href: m[4], note: m[5] || '', parent: stack.length ? stack[stack.length - 1].k : -1, k: steps.length, doc: path };
+      steps.push(st); stack.push({ ind, num, k: st.k });
+    }
+  }
+  return [steps, story];
+}
+function parseDoc(path, text) {
+  const lines = text.split('\n'), [fm, i] = fmParse(lines), base = path.replace(/\.md$/, '');
+  const top = path.split('/')[0];
+  if (!path.includes('/') || top === 'work' || top === '_viewer' || top[0] === '.') return;
+  STATS.docs++;
+  if (path.includes('/_kb/flows/')) {
+    const [steps, story] = parseSteps(path, lines, i, 'Steps');
+    FLOWS.set('flow:' + base, { id: 'flow:' + base, kind: 'flow', name: fm.flow || base.split('/').pop(), doc: path, summary: fm.summary || '', trigger: fm.trigger || '', repo: base.split('/_kb/')[0], steps, story, status: fm.kb_status });
+    return;
+  }
+  if (path.includes('/_kb/tours/')) {
+    const [steps] = parseSteps(path, lines, i, null);
+    const t = (lines.find(l => /^#\s/.test(l)) || '').replace(/^#\s+/, '') || base.split('/').pop();
+    TOURS.push({ name: t, doc: path, summary: fm.summary || '', repo: base.split('/_kb/')[0], steps });
+    return;
+  }
+  if (/\/_kb\/INDEX\.md$/.test(path)) { const n = ensurePath(base.replace(/\/_kb\/INDEX$/, '')); n.summary = fm.summary || n.summary; n.index = path; return; }
+  if (path.includes('/_kb/')) return;
+  if (/(^|\/)_directory\.md$/.test(path)) {
+    const n = ensurePath(base.replace(/\/_directory$/, ''));
+    n.doc = path; n.summary = fm.summary || n.summary || ''; n.status = fm.kb_status;
+    parseBody(path, lines, i, n, true); return;
+  }
+  if (fm.kb_type !== 'file' && fm.kb_type !== 'table') return;
+  const n = ensurePath(base, 'file');
+  Object.assign(n, { doc: path, summary: fm.summary || '', role: fm.role || (fm.kb_type === 'table' ? 'table' : ''), lang: fm.language || '', status: fm.kb_status || '', entry: fm.entry_point === 'true' || fm.entry_point === true, exposes: arr(fm.exposes), lines: fm.source_lines });
+  n.exposes.forEach(x => EXPO.set(normEP(x), n.id));
+  if (fm.kb_type === 'table' && fm.schema && fm.table) TABLES.set((fm.schema + '.' + fm.table).toLowerCase(), n.id);
+  parseBody(path, lines, i, n, false);
+}
+function normEP(s) {
+  s = String(s).trim().replace(/\?.*$/, '');
+  let m = /^([A-Za-z]+)\s+(\S+)/.exec(s), meth = 'ANY', p = s;
+  if (m && /^(get|post|put|patch|delete|head|options)$/i.test(m[1])) { meth = m[1].toUpperCase(); p = m[2]; }
+  p = p.replace(/^https?:\/\/[^/]+/, '').replace(/\{[^}]*\}|:[A-Za-z_]\w*|\$\{[^}]*\}/g, '{}').replace(/\/+$/, '').toLowerCase();
+  return meth + ' ' + p;
+}
+function hrefToId(doc, href) {
+  const h = href.indexOf('#'); let p = h < 0 ? href : href.slice(0, h), a = h < 0 ? '' : href.slice(h + 1);
+  try { p = decodeURIComponent(p); a = decodeURIComponent(a); } catch (e) { }
+  let full = doc;
+  if (p) { const parts = doc.split('/'); parts.pop(); for (const s of p.split('/')) { if (s === '..') parts.pop(); else if (s && s !== '.') parts.push(s); } full = parts.join('/'); }
+  const base = full.replace(/\.md$/, '');
+  if (base.includes('/_kb/flows/')) return FLOWS.has('flow:' + base) ? 'flow:' + base : null;
+  if (/\/_kb\/INDEX$/.test(base)) return findId(base.replace(/\/_kb\/INDEX$/, ''));
+  if (/(^|\/)_directory$/.test(base) && !a) return findId(base.replace(/\/?_directory$/, ''));
+  return findId(a ? base + '#' + a : base) || (a ? findId(base) : null);
+}
+function extNode(group, label, name) {
+  mk('ext', 'area', 'Shared resources', ''); N.get('ext').summary = 'Tables, topics and endpoints that code refers to by name. They are how repositories touch each other without calling each other.';
+  mk('ext/' + group, 'dir', label, 'ext');
+  return mk('ext/' + group + '/' + name, 'ext', name, 'ext/' + group);
+}
+function build() {
+  mk('', 'root', 'System', null);
+  for (const [p, t] of KB.raw) parseDoc(p, t);
+  KB.raw.length = 0;
+  const seen = new Set();
+  for (const r of PEND) {
+    const from = findId(r.from); if (!from) continue;
+    const src = N.get(from); let to = null;
+    if (r.href) { to = hrefToId(r.doc, r.href); if (!to) { STATS.broken++; continue; } if (to.startsWith('flow:')) continue; }
+    else {
+      const name = r.name.replace(/\s*\((read|write|ddl)[^)]*\)\s*$/i, '').trim(); if (!name) continue;
+      if (r.type === 'reads' || r.type === 'writes') to = TABLES.get(name.toLowerCase()) || extNode('data', 'Tables and storage', name).id;
+      else if (r.type === 'http') to = EXPO.get(normEP(name)) || extNode('http', 'HTTP endpoints (no owner found)', name).id;
+      else if (r.type === 'publishes' || r.type === 'subscribes') to = extNode('events', 'Topics and queues', name).id;
+      else if (r.type === 'config') { (src.config = src.config || []).push(name); continue; }
+      else if (r.type === 'unresolved') { (src.unres = src.unres || []).push(r); continue; }
+      else { (src.libs = src.libs || []).push(name); continue; }
+      if (r.type === 'http' && N.get(to).kind !== 'ext') r.inf = true;
+    }
+    if (to === from) continue;
+    const key = from + '|' + to + '|' + r.type; if (seen.has(key)) continue; seen.add(key);
+    const e = { a: from, b: to, t: r.type, line: r.line, inf: !!r.inf, note: r.note || '' };
+    E.push(e);
+    (OUT.get(from) || OUT.set(from, []).get(from)).push(e);
+    (INN.get(to) || INN.set(to, []).get(to)).push(e);
+  }
+  PEND.length = 0;
+  for (const f of FLOWS.values()) for (const s of f.steps) s.id = hrefToId(s.doc, s.href);
+  for (const t of TOURS) for (const s of t.steps) s.id = hrefToId(s.doc, s.href);
+  for (const f of FLOWS.values()) for (const s of f.steps) if (s.id && N.has(s.id)) { const n = N.get(s.id); (n.flows = n.flows || new Set()).add(f.id); }
+  (function count(n) { let c = n.kind === 'file' ? 1 : 0; if (n.kind !== 'file') for (const k of n.kids) c += count(N.get(k)); n.files = c; return c; })(N.get(''));
+  const rank = { area: 0, repo: 0, dir: 0, file: 1, unit: 2, ext: 1 };
+  for (const n of N.values()) if (n.kind !== 'file') n.kids.sort((x, y) => { const a = N.get(x), b = N.get(y); return (rank[a.kind] - rank[b.kind]) || (a.kind === 'unit' ? 0 : a.name.localeCompare(b.name)); });
+}
+
+/* ================= helpers ================= */
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const get = id => N.get(id) || FLOWS.get(id);
+function anc(id) { const a = []; let n = N.get(id); while (n) { a.push(n.id); n = n.parent === null ? null : N.get(n.parent); } return a; } // self … root
+function repoOf(id) { const a = anc(id); for (const x of a) if (N.get(x).kind === 'repo') return x; return a.length >= 2 ? a[a.length - 2] : id; }
+function fileOf(id) { const n = N.get(id); return n && n.kind === 'unit' ? n.parent : id; }
+function label(id) { const n = N.get(id); if (!n) return id; return n.kind === 'unit' && !n.cfg ? N.get(n.parent).name.replace(/\.[^.]+$/, '') + '.' + n.name : n.name; }
+function where(id) { const n = N.get(id); if (!n) return ''; if (n.kind === 'ext') return N.get(n.parent).name; return n.kind === 'unit' ? n.parent : (n.parent || ''); }
+function kindWord(n) {
+  if (n.kind === 'unit') return n.cfg ? 'config file' : ({ Methods: 'method', Functions: 'function', Resources: 'resource', Jobs: 'job', Statements: 'statement', Sections: 'section', Keys: 'key group', Fields: 'field' }[n.sec] || 'unit');
+  return { root: 'system', area: 'area', repo: 'repository', dir: 'directory', file: 'file', ext: 'shared resource', flow: 'flow' }[n.kind] || n.kind;
+}
+function colorOf(n) {
+  if (n.kind === 'file' || n.kind === 'unit') {
+    const r = (n.kind === 'unit' ? N.get(n.parent).role : n.role) || '';
+    if (/controller|route|component|pipeline|template/.test(r)) return 'var(--c-entry)';
+    if (/service|store|module|mapper|util/.test(r)) return 'var(--c-service)';
+    if (/repository|entity|migration|schema|table/.test(r)) return 'var(--c-data)';
+    if (/dto|bo/.test(r)) return 'var(--c-type)';
+    if (/infra|script/.test(r)) return 'var(--c-infra)';
+    return 'var(--c-other)';
+  }
+  if (n.kind === 'ext') return 'var(--c-data)';
+  return 'var(--c-box)';
+}
+function md(s, doc) {
+  return esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, t, h) => { const id = doc ? hrefToId(doc, h.replace(/&amp;/g, '&')) : null; return id ? `<span class="go" data-go="${esc(id)}">${t}</span>` : t; });
+}
+function docHref(doc) { return '../' + doc.split('/').map(encodeURIComponent).join('/'); }
+function goLink(id, text) { return `<span class="go" data-go="${esc(id)}">${esc(text || label(id))}</span>`; }
+
+/* ================= layout ================= */
+const W = 196, H = 46, GX = 96, GY = 16;
+function layout(ids, edges) {
+  const n = ids.length, ix = new Map(ids.map((d, i) => [d, i])), es = [];
+  for (const e of edges) { const s = ix.get(e.a), t = ix.get(e.b); if (s === undefined || t === undefined || s === t) continue; es.push({ s, t, e, rev: false }); }
+  const adj = Array.from({ length: n }, () => []), indeg = new Array(n).fill(0);
+  es.forEach(x => { adj[x.s].push(x); indeg[x.t]++; });
+  const st = new Uint8Array(n);
+  const dfs = v => { st[v] = 1; for (const x of adj[v]) { if (st[x.t] === 1) x.rev = true; else if (!st[x.t]) dfs(x.t); } st[v] = 2; };
+  for (let v = 0; v < n; v++) if (!indeg[v] && !st[v]) dfs(v);
+  for (let v = 0; v < n; v++) if (!st[v]) dfs(v);
+  es.forEach(x => { if (x.rev) { const k = x.s; x.s = x.t; x.t = k; } });
+  const succ = Array.from({ length: n }, () => []), deg = new Array(n).fill(0), rank = new Array(n).fill(0);
+  es.forEach(x => { succ[x.s].push(x.t); deg[x.t]++; });
+  const q = []; for (let v = 0; v < n; v++) if (!deg[v]) q.push(v);
+  for (let k = 0; k < q.length; k++) { const v = q[k]; for (const t of succ[v]) { rank[t] = Math.max(rank[t], rank[v] + 1); if (--deg[t] === 0) q.push(t); } }
+  const hasIn = new Array(n).fill(false); es.forEach(x => hasIn[x.t] = true);
+  for (let v = 0; v < n; v++) if (!hasIn[v] && succ[v].length) rank[v] = Math.min(...succ[v].map(t => rank[t])) - 1;
+  // virtual nodes for long edges
+  const V = ids.map((id, i) => ({ r: rank[i], h: H, real: true }));
+  const up = ids.map(() => []), down = ids.map(() => []);
+  for (const x of es) {
+    const chain = [x.s];
+    for (let r = rank[x.s] + 1; r < rank[x.t]; r++) { V.push({ r, h: 8, real: false }); up.push([]); down.push([]); chain.push(V.length - 1); }
+    chain.push(x.t); x.chain = chain;
+    for (let k = 0; k + 1 < chain.length; k++) { down[chain[k]].push(chain[k + 1]); up[chain[k + 1]].push(chain[k]); }
+  }
+  const R = Math.max(0, ...V.map(v => v.r)), layers = Array.from({ length: R + 1 }, () => []);
+  V.forEach((v, i) => layers[v.r].push(i));
+  const posn = new Array(V.length);
+  const setPos = () => layers.forEach(l => l.forEach((v, i) => posn[v] = i));
+  const avg = a => a.reduce((s, x) => s + x, 0) / a.length;
+  setPos();
+  for (let it = 0; it < 8; it++) {
+    const fwd = it % 2 === 0;
+    for (let k = 1; k <= R; k++) {
+      const r = fwd ? k : R - k, nb = fwd ? up : down, l = layers[r];
+      const key = new Map(l.map(v => [v, nb[v].length ? avg(nb[v].map(u => posn[u])) : posn[v]]));
+      l.sort((a, b) => key.get(a) - key.get(b)); l.forEach((v, i) => posn[v] = i);
+    }
+  }
+  layers.forEach(l => { let y = 0; l.forEach(v => { V[v].y = y + V[v].h / 2; y += V[v].h + GY; }); l.forEach(v => V[v].y -= y / 2); });
+  for (let it = 0; it < 8; it++) {
+    const fwd = it % 2 === 0;
+    for (let k = 1; k <= R; k++) {
+      const r = fwd ? k : R - k, nb = fwd ? up : down, l = layers[r]; if (!l.length) continue;
+      const want = l.map(v => nb[v].length ? avg(nb[v].map(u => V[u].y)) : V[v].y), ys = want.slice();
+      for (let i = 1; i < l.length; i++) ys[i] = Math.max(ys[i], ys[i - 1] + (V[l[i - 1]].h + V[l[i]].h) / 2 + GY);
+      const shift = avg(want.map((w, i) => w - ys[i]));
+      l.forEach((v, i) => V[v].y = ys[i] + shift);
+    }
+  }
+  const minY = Math.min(0, ...V.map(v => v.y - v.h / 2));
+  V.forEach(v => { v.y -= minY; v.x = v.r * (W + GX); });
+  const pos = new Map(ids.map((id, i) => [id, { x: V[i].x, y: V[i].y - H / 2 }]));
+  const paths = es.map(x => {
+    let pts = [];
+    x.chain.forEach((v, k) => {
+      if (k === 0) pts.push([V[v].x + W, V[v].y]);
+      else if (k === x.chain.length - 1) pts.push([V[v].x, V[v].y]);
+      else { pts.push([V[v].x, V[v].y]); pts.push([V[v].x + W, V[v].y]); }
+    });
+    if (x.rev) pts.reverse();
+    let d = `M${pts[0][0]},${pts[0][1]}`;
+    for (let k = 1; k < pts.length; k++) {
+      const [x0, y0] = pts[k - 1], [x1, y1] = pts[k], dx = (x1 - x0) / 2;
+      d += y0 === y1 ? ` L${x1},${y1}` : ` C${x0 + dx},${y0} ${x1 - dx},${y1} ${x1},${y1}`;
+    }
+    return { e: x.e, d };
+  });
+  return { pos, paths, w: (R + 1) * (W + GX) - GX, h: Math.max(H, ...V.map(v => v.y + v.h / 2)) };
+}
+
+/* ================= state & routing ================= */
+const S = { view: 'map', at: '', sel: null, depth: 2, tab: 'tree', off: new Set(), open: new Set(['']) };
+let SCENE = null, lastKey = '';
+function setHash(push) {
+  const h = '#' + [S.view, S.at, S.sel || '', S.depth].map(encodeURIComponent).join('|');
+  if (push) location.hash = h; else history.replaceState(null, '', h);
+}
+function readHash() {
+  const p = location.hash.slice(1).split('|').map(decodeURIComponent);
+  if (p[0] && get(p[1] || '')) { S.view = p[0]; S.at = p[1] || ''; S.sel = p[2] && get(p[2]) ? p[2] : null; S.depth = +p[3] || 2; }
+  else { S.view = 'map'; S.at = ''; S.sel = null; }
+  render();
+}
+function nav(view, at, sel) { S.view = view; S.at = at; S.sel = sel || null; setHash(true); }
+function show(id) { // take the reader to wherever this thing lives
+  const n = get(id); if (!n) return;
+  if (n.kind === 'flow') return nav('flow', id, null);
+  if (n.kind === 'file' || n.kind === 'unit' || n.kind === 'ext') return nav('map', n.parent, id);
+  nav('map', id, null);
+}
+function enter(id) { // skip levels that hold nothing but one sub-directory
+  let n = N.get(id);
+  while (n && n.kids.length === 1 && /dir|repo|area/.test(N.get(n.kids[0]).kind)) n = N.get(n.kids[0]);
+  nav('map', n.id, null);
+}
+function select(id) { S.sel = id; setHash(false); paintSel(); detail(); }
+
+/* ================= scenes ================= */
+function sceneMap(C) {
+  const c = N.get(C), kids = c.kids.slice(), inside = new Map(), up = new Set(anc(C));
+  for (const k of kids) (function mark(id) { inside.set(id, k); for (const j of N.get(id).kids) mark(j); })(k);
+  const ghostOf = id => { let n = N.get(id); while (n && !up.has(n.parent)) n = N.get(n.parent); return n ? n.id : null; };
+  const agg = new Map(), gw = new Map();
+  for (const e of E) {
+    if (S.off.has(CAT[e.t])) continue;
+    let a = inside.get(e.a), b = inside.get(e.b);
+    if (!a && !b) continue;
+    if (!a) { a = ghostOf(e.a); if (!a) continue; gw.set(a, (gw.get(a) || 0) + 1); }
+    if (!b) { b = ghostOf(e.b); if (!b) continue; gw.set(b, (gw.get(b) || 0) + 1); }
+    if (a === b) continue;
+    const k = a + '\u0000' + b; let g = agg.get(k);
+    if (!g) agg.set(k, g = { a, b, list: [] }); g.list.push(e);
+  }
+  let ghosts = [...gw.keys()].sort((x, y) => gw.get(y) - gw.get(x)), cut = 0;
+  if (ghosts.length > 14) { cut = ghosts.length - 14; ghosts = ghosts.slice(0, 14); }
+  const gs = new Set(ghosts), ks = new Set(kids);
+  const edges = [...agg.values()].filter(g => (ks.has(g.a) || gs.has(g.a)) && (ks.has(g.b) || gs.has(g.b)));
+  const note = cut ? `${cut} more outside neighbours are hidden here; select a box to list all of its connections.` : '';
+  return { nodes: kids.concat(ghosts), ghosts: gs, edges, note, sub: id => subLabel(id, gs.has(id)) };
+}
+function subLabel(id, ghost) {
+  const n = N.get(id);
+  if (ghost) return 'outside · ' + (where(id) || 'system');
+  if (n.kind === 'file') return [n.role, n.lang].filter(Boolean).join(' · ') || 'file';
+  if (n.kind === 'unit') return kindWord(n) + (n.parent && N.get(n.parent).kind === 'file' ? '' : '');
+  if (n.kind === 'ext') return 'shared resource';
+  if (n.kind === 'area') return n.id === 'ext' ? n.kids.length + ' groups' : n.kids.length + (AREAS.includes(n.id) ? (n.kids.length === 1 ? ' repository' : ' repositories') : ' items');
+  return n.files ? n.files + (n.files === 1 ? ' file' : ' files') : n.kids.length + ' items';
+}
+function sceneFlow(fid) {
+  const f = FLOWS.get(fid), nodes = [], seen = new Set(), edges = [], first = new Map(), pseudo = new Map();
+  const nid = s => s.id && N.has(s.id) ? s.id : 'step:' + s.label;
+  for (const s of f.steps) { const id = nid(s); if (!seen.has(id)) { seen.add(id); nodes.push(id); first.set(id, s.num); if (id.startsWith('step:')) pseudo.set(id, s.label); } }
+  let prevTop = null;
+  for (const s of f.steps) {
+    const id = nid(s);
+    if (s.parent >= 0) edges.push({ a: nid(f.steps[s.parent]), b: id, list: [], step: s.num });
+    else { if (prevTop) edges.push({ a: prevTop, b: id, list: [], step: s.num }); prevTop = id; }
+  }
+  const uniq = new Map(); edges.forEach(e => { if (e.a !== e.b) uniq.set(e.a + '\u0000' + e.b, e); });
+  return { nodes, ghosts: new Set(), edges: [...uniq.values()], pseudo, note: '', flow: f,
+    sub: id => 'step ' + first.get(id) + (N.has(id) && N.get(id).kind === 'unit' ? ' · ' + N.get(N.get(id).parent).name : '') };
+}
+function walk(x, forward, depth) { // forward = "what is affected if x changes"
+  const dist = new Map(), start = [];
+  (function add(id) { start.push(id); dist.set(id, 0); N.get(id).kids.forEach(add); })(x);
+  let frontier = start;
+  for (let d = 1; d <= depth && frontier.length; d++) {
+    const next = [];
+    for (const v of frontier) {
+      const reach = id => { if (!dist.has(id)) { dist.set(id, d); next.push(id); } };
+      for (const e of OUT.get(v) || []) {
+        const push = e.t === 'publishes' || e.t === 'writes'; if (push !== forward) continue;
+        reach(e.b);
+        // an HTTP link points at the file that exposes the endpoint, not at one method: carry on through all of its methods
+        if (e.t === 'http' && N.get(e.b).kind === 'file') N.get(e.b).kids.forEach(reach);
+      }
+      for (const e of INN.get(v) || []) { const push = e.t === 'publishes' || e.t === 'writes'; if (push !== forward) reach(e.a); }
+      const nv = N.get(v);
+      if (forward && nv.kind === 'unit') for (const e of INN.get(nv.parent) || []) if (e.t === 'http') reach(e.a);
+    }
+    frontier = next;
+  }
+  const lifted = new Map();
+  for (const [id, d] of dist) { if (!d) continue; const f = fileOf(id); if (dist.get(f) === 0) continue; if (!lifted.has(f) || lifted.get(f) > d) lifted.set(f, d); }
+  return lifted;
+}
+function sceneImpact(x, depth) {
+  const fwd = walk(x, true, depth), back = walk(x, false, depth);
+  const all = new Map(); for (const [k, d] of fwd) all.set(k, d); for (const [k, d] of back) if (!all.has(k) || all.get(k) > d) all.set(k, d);
+  let ids = [...all.keys()].sort((a, b) => all.get(a) - all.get(b)), cut = 0;
+  if (ids.length > 110) { cut = ids.length - 110; ids = ids.slice(0, 110); }
+  const set = new Set(ids), own = new Set(); (function add(id) { own.add(id); N.get(id).kids.forEach(add); })(x);
+  const lift = id => own.has(id) ? x : fileOf(id);
+  const agg = new Map();
+  for (const e of E) {
+    let a = lift(e.a), b = lift(e.b); if (a === b) continue;
+    if ((a !== x && !set.has(a)) || (b !== x && !set.has(b))) continue;
+    if (!(e.t === 'publishes' || e.t === 'writes')) { const k = a; a = b; b = k; } // draw in the direction a change travels
+    const k = a + '\u0000' + b; let g = agg.get(k); if (!g) agg.set(k, g = { a, b, list: [] }); g.list.push(e);
+  }
+  return { nodes: [x].concat(ids), ghosts: new Set(), edges: [...agg.values()], center: x, fwd, back,
+    note: 'Arrows show the direction a change travels: left of the highlighted box is what it relies on, right is what it can affect.' + (cut ? ` ${cut} more distant items are listed on the right but not drawn.` : ''),
+    sub: id => id === x ? 'selected' : ((N.get(id).role || kindWord(N.get(id))) + ' · ' + N.get(repoOf(id)).name) };
+}
+
+/* ================= drawing ================= */
+const T = { k: 1, x: 0, y: 0 };
+function applyT() { $('#vp').setAttribute('transform', `translate(${T.x},${T.y}) scale(${T.k})`); }
+function fit() {
+  if (!SCENE) return; const r = $('#g').getBoundingClientRect(), pad = 50;
+  T.k = Math.min(1.15, (r.width - pad * 2) / Math.max(SCENE.w, 1), (r.height - pad * 2 - 30) / Math.max(SCENE.h, 1)); T.k = Math.max(T.k, 0.12);
+  T.x = (r.width - SCENE.w * T.k) / 2; T.y = Math.max(pad, (r.height - SCENE.h * T.k) / 2); applyT();
+}
+function trunc(s, n) { return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+function draw(sc) {
+  const linked = new Set(); sc.edges.forEach(e => { linked.add(e.a); linked.add(e.b); });
+  const main = sc.nodes.filter(id => linked.has(id)), loose = sc.nodes.filter(id => !linked.has(id));
+  const L = layout(main, sc.edges), pos = L.pos;
+  let w = L.w, h = main.length ? L.h : 0;
+  if (loose.length) {
+    const cols = Math.max(1, Math.min(loose.length, Math.max(4, Math.floor((w + 24) / (W + 24))))), y0 = main.length ? h + 70 : 0;
+    loose.forEach((id, i) => pos.set(id, { x: (i % cols) * (W + 24), y: y0 + Math.floor(i / cols) * (H + 14) }));
+    w = Math.max(w, cols * (W + 24) - 24); h = y0 + Math.ceil(loose.length / cols) * (H + 14);
+    sc.looseY = main.length ? y0 - 22 : null;
+  }
+  sc.w = w; sc.h = h; sc.pos = pos;
+  let s = '';
+  if (sc.looseY != null) s += `<text class="colhead" x="0" y="${sc.looseY}">No links at this level</text>`;
+  L.paths.forEach((p, i) => {
+    const g = p.e, cats = new Set(g.list.map(e => CAT[e.t])), cat = cats.size === 1 ? [...cats][0] : (g.list.length ? 'mix' : 'call');
+    const inf = g.list.length && g.list.every(e => e.inf), sw = 1.3 + Math.min(3, Math.log2(Math.max(1, g.list.length)) * 0.7);
+    g.k = i;
+    s += `<path class="edge${inf ? ' inf' : ''}" data-e="${i}" d="${p.d}" style="stroke:var(--e-${cat});stroke-width:${sw}" marker-end="url(#ar-${cat})"/>`
+      + `<path class="hit" data-e="${i}" d="${p.d}"><title>${esc(edgeTitle(g))}</title></path>`;
+  });
+  sc.drawn = L.paths.map(p => p.e);
+  for (const id of sc.nodes) {
+    const p = pos.get(id), n = N.get(id), ghost = sc.ghosts.has(id), name = n ? (ghost && n.kind === 'unit' ? label(id) : n.name) : sc.pseudo.get(id);
+    const col = n ? colorOf(n) : 'var(--c-other)', cls = ['node', ghost ? 'ghost' : '', n && n.status === 'stub' ? 'stub' : '', sc.center === id ? 'center' : ''].join(' ');
+    s += `<g class="${cls}" data-id="${esc(id)}" transform="translate(${p.x},${p.y})"><title>${esc((n ? label(id) : name) + (n && n.summary ? '\n' + n.summary : ''))}</title>`
+      + `<rect class="b" width="${W}" height="${H}" rx="7"/><rect width="5" height="${H - 12}" x="6" y="6" rx="2.5" fill="${col}"/>`
+      + (n && n.entry ? `<circle class="ep" cx="${W - 12}" cy="12" r="4"/>` : '')
+      + `<text x="18" y="19">${esc(trunc(name, 24))}</text><text class="s" x="18" y="35">${esc(trunc(sc.sub(id), 30))}</text></g>`;
+  }
+  $('#vp').innerHTML = s;
+  const note = $('#note'); note.style.display = sc.note ? 'block' : 'none'; note.textContent = sc.note || '';
+}
+function edgeTitle(g) {
+  if (!g.list.length) return 'step ' + (g.step || '');
+  const by = {}; g.list.forEach(e => by[e.t] = (by[e.t] || 0) + 1);
+  return g.list.length + ' link' + (g.list.length > 1 ? 's' : '') + ': ' + Object.keys(by).map(t => by[t] + ' × ' + VERB[t]).join(', ') + ' — click for the list';
+}
+function paintSel() {
+  if (!SCENE) return; const sel = S.sel, hot = new Set();
+  const has = sel && SCENE.nodes.includes(sel);
+  document.querySelectorAll('#vp .edge').forEach(p => {
+    const g = SCENE.drawn[+p.dataset.e], on = has && (g.a === sel || g.b === sel) || S.edge === g;
+    if (on) { hot.add(g.a); hot.add(g.b); }
+    p.classList.toggle('hot', !!on); p.classList.toggle('dim', (has || S.edge) && !on);
+  });
+  document.querySelectorAll('#vp .node').forEach(el => {
+    const id = el.dataset.id; el.classList.toggle('sel', id === sel);
+    el.classList.toggle('dim', !!((has || S.edge) && id !== sel && !hot.has(id)));
+  });
+}
+function render() {
+  $('#results').style.display = 'none'; S.edge = null;
+  if (S.view === 'flow' && !FLOWS.has(S.at)) { S.view = 'map'; S.at = ''; }
+  if (S.view !== 'flow' && !N.has(S.at)) S.at = '';
+  if (S.view === 'map') { const n = N.get(S.at); if (n.kind === 'unit' || n.kind === 'ext') { S.sel = S.at; S.at = n.parent; } }
+  SCENE = S.view === 'flow' ? sceneFlow(S.at) : S.view === 'impact' ? sceneImpact(S.at, S.depth) : sceneMap(S.at);
+  draw(SCENE);
+  const key = [S.view, S.at, S.depth, [...S.off].join()].join('|'); if (key !== lastKey) { lastKey = key; fit(); }
+  crumbs(); paintSel(); detail(); leftList(); legend();
+  $('#up').style.display = S.view === 'map' && S.at === '' ? 'none' : '';
+}
+function crumbs() {
+  let h = '';
+  if (S.view === 'flow') { const f = FLOWS.get(S.at); h = `<a data-go="">System</a> › ${goA(f.repo)} › Flow: <b>${esc(f.name)}</b>`; }
+  else {
+    const a = anc(S.at).reverse();
+    h = a.map((id, i) => i === a.length - 1 && S.view === 'map' ? `<b>${esc(N.get(id).name)}</b>` : goA(id)).join(' › ');
+    if (S.view === 'impact') h += ' › <b>Impact</b>';
+  }
+  $('#crumbs').innerHTML = h;
+}
+function goA(id) { const n = N.get(id); return n ? `<a data-go="${esc(id)}">${esc(n.name)}</a>` : esc(id); }
+function legend() {
+  let d = '', l = '';
+  for (const [c, name] of CATS.concat([['mix', '']])) {
+    d += `<marker id="ar-${c}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9 z" fill="var(--e-${c})"/></marker>`;
+    if (name) l += `<label><input type="checkbox" data-cat="${c}" ${S.off.has(c) ? '' : 'checked'}><i style="background:var(--e-${c})"></i>${name}</label>`;
+  }
+  $('#g defs').innerHTML = d;
+  $('#legend').innerHTML = S.view === 'flow' ? '<span>Arrows follow the order of the steps.</span>' : l + '<span style="color:var(--muted)">dashed = inferred · blue dot = entry point · double-click a box to open it</span>';
+}
+
+/* ================= right panel ================= */
+function listEdges(edges, side, cap) {
+  if (!edges.length) return '';
+  const rows = edges.slice(0, cap || 60).map(e => {
+    const o = side === 'out' ? e.b : e.a;
+    return `<li><small>${esc(VERB[e.t])}${side === 'in' ? ' ←' : ''}</small> ${goLink(o)}${e.line ? ` <small>L${e.line}</small>` : ''}${e.inf ? ' <small>(inferred)</small>' : ''}<br><small>${esc(where(o))}${e.note ? ' — ' + esc(e.note) : ''}</small></li>`;
+  }).join('');
+  return `<ul class="l">${rows}</ul>` + (edges.length > (cap || 60) ? `<p class="path">…and ${edges.length - (cap || 60)} more</p>` : '');
+}
+function under(id) { const out = []; (function add(x) { out.push(x); N.get(x).kids.forEach(add); })(id); return out; }
+function rollup(id, side) { // connections of a file or container, grouped by the file or resource on the other end
+  const own = new Set(under(id)), m = new Map();
+  for (const v of own) for (const e of (side === 'out' ? OUT : INN).get(v) || []) {
+    const o = side === 'out' ? e.b : e.a; if (own.has(o)) continue;
+    const f = fileOf(o); let g = m.get(f); if (!g) m.set(f, g = { n: 0, t: new Set() }); g.n++; g.t.add(VERB[e.t]);
+  }
+  const rows = [...m.entries()].sort((a, b) => b[1].n - a[1].n);
+  if (!rows.length) return '<p class="path">none found</p>';
+  return '<ul class="l">' + rows.slice(0, 80).map(([f, g]) => `<li>${goLink(f)} <small>${g.n} × ${[...g.t].join(', ')}</small><br><small>${esc(where(f))}</small></li>`).join('') + '</ul>' + (rows.length > 80 ? `<p class="path">…and ${rows.length - 80} more</p>` : '');
+}
+function detail() {
+  const R = $('#right');
+  if (S.edge) return R.innerHTML = edgeDetail(S.edge);
+  if (S.view === 'impact' && (!S.sel || S.sel === S.at)) return R.innerHTML = impactDetail();
+  if (S.view === 'flow' && !S.sel) return R.innerHTML = flowDetail(FLOWS.get(S.at));
+  const id = S.sel || S.at, n = N.get(id);
+  if (!n) return R.innerHTML = '<p class="path">This step points at a document that is not in the knowledge base yet.</p>';
+  let h = `<h2>${esc(n.kind === 'unit' ? label(id) : n.name)}</h2><div>`;
+  h += `<span class="badge">${kindWord(n)}</span>`;
+  if (n.role) h += `<span class="badge">${esc(n.role)}</span>`;
+  if (n.lang) h += `<span class="badge">${esc(n.lang)}</span>`;
+  if (n.entry) h += `<span class="badge">entry point</span>`;
+  if (n.status) h += `<span class="badge${/stub|stale|needs-repair/.test(n.status) ? ' warn' : ''}">${esc(n.status)}</span>`;
+  h += `</div>`;
+  if (n.id) h += `<div class="path">${esc(n.kind === 'ext' ? N.get(n.parent).name : n.id)}</div>`;
+  if (n.summary) h += `<p class="sum">${md(n.summary)}</p>`;
+  else if (n.kind === 'root') h += `<p class="sum">Every repository in the knowledge base. Boxes are areas; arrows show which areas rely on which. Double-click a box to go inside it.</p>`;
+  h += '<div class="btns">';
+  if (n.kind !== 'unit' && n.kind !== 'ext' && n.kids.length && id !== S.at) h += `<button class="btn pri" data-open="${esc(id)}">Open</button>`;
+  if (n.kind !== 'root') h += `<button class="btn" data-impact="${esc(id)}">What does this affect?</button>`;
+  const doc = n.doc || n.index; if (doc) h += `<a class="btn" target="_blank" href="${docHref(doc)}${n.kind === 'unit' ? '#' + encodeURIComponent(n.name) : ''}">Open document ↗</a>`;
+  h += '</div>';
+  if (n.kind === 'unit') {
+    if (n.sig) h += `<code class="sig">${esc(n.sig.replace(/`/g, ''))}</code>`;
+    h += (n.desc || []).map(l => `<p>${md(l, n.doc)}</p>`).join('');
+    const io = IO.get(id.toLowerCase());
+    if (io) h += `<h3>Data in and out</h3><table class="io"><tr><th>Inputs</th><td>${md(io.i, n.doc) || '—'}</td></tr><tr><th>Outputs</th><td>${md(io.o, n.doc) || '—'}</td></tr></table>`;
+    const out = (OUT.get(id) || []).filter(e => e.t !== 'input' && e.t !== 'output'), inn = INN.get(id) || [];
+    h += `<h3>What it uses (${out.length})</h3>` + (listEdges(out, 'out') || '<p class="path">nothing recorded</p>');
+    h += `<h3>What uses it (${inn.length})</h3>` + (listEdges(inn, 'in') || '<p class="path">none found — an entry point, unused code, or a caller in a repository not documented yet</p>');
+    if (n.flows) h += `<h3>Flows it is a step in</h3><ul class="l">` + [...n.flows].map(f => `<li>${goLink(f, FLOWS.get(f).name)}</li>`).join('') + '</ul>';
+  } else if (n.kind === 'file') {
+    if (n.defines) h += `<p><b>Defines:</b> ${md(n.defines)}</p>`;
+    if (n.exposes && n.exposes.length) h += `<h3>Exposes</h3><ul class="l">${n.exposes.map(x => `<li><code>${esc(x)}</code></li>`).join('')}</ul>`;
+    if (n.kids.length) h += `<h3>Inside this file (${n.kids.length})</h3><ul class="l">` + n.kids.map(k => { const u = N.get(k); return `<li>${goLink(k, u.name)}<br><small>${md((u.desc || [])[0] || '')}</small></li>`; }).join('') + '</ul>';
+    h += `<h3>Relies on</h3>${rollup(id, 'out')}<h3>Relied on by</h3>${rollup(id, 'in')}`;
+  } else if (n.kind === 'ext') {
+    h += `<h3>Who touches it</h3>` + (listEdges(INN.get(id) || [], 'in', 200) || '<p class="path">none</p>');
+  } else {
+    if (n.files) { const st = {}; under(id).forEach(x => { const f = N.get(x); if (f.kind === 'file') st[f.status || 'unknown'] = (st[f.status || 'unknown'] || 0) + 1; }); h += `<h3>Documents</h3><p>${Object.keys(st).map(k => `<span class="badge${/stub|stale|needs-repair/.test(k) ? ' warn' : ''}">${st[k]} ${esc(k)}</span>`).join('')}</p>`; }
+    const fl = [...FLOWS.values()].filter(f => f.repo === id);
+    if (fl.length) h += `<h3>Flows (${fl.length})</h3><ul class="l">` + fl.map(f => `<li>${goLink(f.id, f.name)}<br><small>${esc(f.trigger)}</small></li>`).join('') + '</ul>';
+    if (n.kind !== 'root') h += `<h3>Relies on</h3>${rollup(id, 'out')}<h3>Relied on by</h3>${rollup(id, 'in')}`;
+    else h += `<h3>Contents</h3><p>${N.get('').files} files · ${E.length} links · ${FLOWS.size} flows${STATS.broken ? ` · <span class="badge warn">${STATS.broken} links point at missing documents</span>` : ''}</p>` + (KB.man ? `<p class="path">Packaged ${esc(KB.man.built)}${KB.man.lite ? ' (lite: prose left out)' : ''}</p>` : '');
+  }
+  if (n.config && n.config.length) h += `<h3>Config keys read</h3><p>${[...new Set(n.config)].map(c => `<code>${esc(c)}</code>`).join(' ')}</p>`;
+  if (n.unres && n.unres.length) h += `<h3>Unresolved (${n.unres.length})</h3><ul class="l">${n.unres.map(u => `<li><code>${esc(u.name)}</code>${u.line ? ` <small>L${u.line}</small>` : ''}<br><small>${esc(u.note || '')}</small></li>`).join('')}</ul>`;
+  R.innerHTML = h; R.scrollTop = 0;
+}
+function edgeDetail(g) {
+  let h = `<h2>${esc(label(g.a))} → ${esc(label(g.b))}</h2><p class="path">${g.list.length} underlying link${g.list.length === 1 ? '' : 's'}${S.view === 'impact' ? ' (shown in the direction a change travels)' : ''}</p><ul class="l">`;
+  h += g.list.slice(0, 200).map(e => `<li>${goLink(e.a)} <small>${esc(VERB[e.t])}</small> ${goLink(e.b)}${e.line ? ` <small>L${e.line}</small>` : ''}${e.inf ? ' <small>(inferred)</small>' : ''}${e.note ? `<br><small>${esc(e.note)}</small>` : ''}</li>`).join('');
+  return h + '</ul>' + (g.list.length > 200 ? `<p class="path">…and ${g.list.length - 200} more</p>` : '');
+}
+function byRepo(m) { const g = new Map(); for (const [id, d] of m) { const r = repoOf(id); (g.get(r) || g.set(r, []).get(r)).push([id, d]); } for (const l of g.values()) l.sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])); return [...g.entries()].sort((a, b) => b[1].length - a[1].length); }
+function impactList(m) {
+  if (!m.size) return '<p class="path">nothing found within this distance</p>';
+  return byRepo(m).map(([r, l]) => `<div class="grp">${esc(N.get(r).name)} · ${l.length}</div><ul class="l">` + l.map(([id, d]) => `<li>${goLink(id)} <small>${d === 1 ? 'direct' : d + ' steps away'}</small></li>`).join('') + '</ul>').join('');
+}
+function impactDetail() {
+  const n = N.get(S.at), sc = SCENE, repos = m => new Set([...m.keys()].map(repoOf)).size;
+  let h = `<h2>Impact: ${esc(label(S.at))}</h2><p class="path">${esc(n.id)}</p>`;
+  h += `<div class="btns"><span style="align-self:center">Distance</span>` + [1, 2, 3, 5, 99].map(d => `<button class="btn${S.depth === d ? ' pri' : ''}" data-depth="${d}">${d === 99 ? 'all' : d}</button>`).join('') + `</div>`;
+  h += `<div class="btns"><button class="btn" id="copy">Copy as Markdown checklist</button><button class="btn" data-go="${esc(S.at)}">Back to map</button></div>`;
+  h += `<h3>Can be affected if this changes — ${sc.fwd.size} in ${repos(sc.fwd)} repositories</h3>` + impactList(sc.fwd);
+  h += `<h3>This relies on — ${sc.back.size} in ${repos(sc.back)} repositories</h3>` + impactList(sc.back);
+  h += `<p class="path">Built from the links in the knowledge base. Anything marked unresolved, and code in repositories not documented yet, cannot appear here.</p>`;
+  return h;
+}
+function impactMarkdown() {
+  const sc = SCENE, part = (t, m) => `## ${t}\n` + (m.size ? byRepo(m).map(([r, l]) => `### ${r}\n` + l.map(([id, d]) => `- [ ] \`${id}\` (${d === 1 ? 'direct' : d + ' steps'})`).join('\n')).join('\n') : '_none found_') + '\n';
+  return `# Impact of changing \`${S.at}\` (distance ${S.depth === 99 ? 'all' : S.depth})\n\n` + part('Can be affected', sc.fwd) + '\n' + part('Relies on', sc.back);
+}
+function flowDetail(f) {
+  let h = `<h2>Flow: ${esc(f.name)}</h2><div><span class="badge">flow</span>${f.status ? `<span class="badge">${esc(f.status)}</span>` : ''}</div>`;
+  if (f.trigger) h += `<p>Starts with <code>${esc(f.trigger)}</code></p>`;
+  if (f.summary) h += `<p class="sum">${md(f.summary)}</p>`;
+  h += `<div class="btns"><a class="btn" target="_blank" href="${docHref(f.doc)}">Open document ↗</a></div>`;
+  if (f.story.length) h += `<h3>What happens</h3>` + f.story.map(l => `<p>${md(l, f.doc)}</p>`).join('');
+  h += `<h3>Steps</h3><ul class="l">` + f.steps.map(s => `<li style="padding-left:${(s.num.split('.').length - 1) * 14}px"><small>${s.num}</small> ${s.id && N.has(s.id) ? `<span class="go" data-sel="${esc(s.id)}">${esc(s.label)}</span>` : esc(s.label)}${s.note ? `<br><small>${md(s.note)}</small>` : ''}</li>`).join('') + '</ul>';
+  return h;
+}
+
+/* ================= left panel ================= */
+function leftList() {
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
+  const el = $('#list'); let h = '';
+  if (S.tab === 'tree') {
+    anc(S.view === 'flow' ? FLOWS.get(S.at).repo : S.at).forEach(a => S.open.add(a));
+    (function rows(id, depth) {
+      for (const k of N.get(id).kids) {
+        const n = N.get(k); if (n.kind === 'unit') continue;
+        const box = n.kind !== 'file' && n.kind !== 'ext', open = S.open.has(k);
+        h += `<div class="row${k === S.at || k === S.sel ? ' on' : ''}" style="padding-left:${8 + depth * 13}px" data-tree="${esc(k)}" title="${esc(n.summary || n.name)}"><span class="tw" data-tw="${esc(k)}">${box ? (open ? '▾' : '▸') : ''}</span>${esc(n.name)}${box && n.files ? ` <small>${n.files}</small>` : ''}</div>`;
+        if (box && open) rows(k, depth + 1);
+      }
+    })('', 0);
+  } else {
+    const items = S.tab === 'flows' ? [...FLOWS.values()] : TOURS, groups = new Map();
+    items.forEach(x => (groups.get(x.repo) || groups.set(x.repo, []).get(x.repo)).push(x));
+    if (!items.length) h = `<p class="path" style="padding:10px">None in the knowledge base yet. ${S.tab === 'flows' ? 'Flows are written by the link stage.' : 'Tours are written by the overview stage.'}</p>`;
+    for (const [r, l] of groups) {
+      h += `<div class="grp">${esc(r)}</div>`;
+      l.forEach((x, i) => {
+        if (S.tab === 'flows') h += `<div class="row${S.view === 'flow' && S.at === x.id ? ' on' : ''}" data-go="${esc(x.id)}" title="${esc(x.summary)}">${esc(x.name)}<br><small>${esc(x.trigger)}</small></div>`;
+        else h += `<div class="row" data-tour="${TOURS.indexOf(x)}" title="${esc(x.summary)}">${esc(x.name)}</div>`;
+      });
+    }
+  }
+  el.innerHTML = h;
+}
+function tourDetail(t) {
+  $('#right').innerHTML = `<h2>${esc(t.name)}</h2><div><span class="badge">tour</span></div>${t.summary ? `<p class="sum">${md(t.summary)}</p>` : ''}<div class="btns"><a class="btn" target="_blank" href="${docHref(t.doc)}">Open document ↗</a></div><h3>Stops</h3><ul class="l">`
+    + t.steps.map(s => `<li><small>${s.num}</small> ${s.id ? goLink(s.id, s.label) : esc(s.label)}${s.note ? `<br><small>${md(s.note)}</small>` : ''}</li>`).join('') + '</ul>';
+}
+
+/* ================= search ================= */
+function search(q) {
+  q = q.trim().toLowerCase(); const out = []; if (q.length < 2) return out;
+  const score = (name, extra) => { const n = name.toLowerCase(); return n === q ? 100 : n.startsWith(q) ? 60 : n.includes(q) ? 40 : (extra && extra.toLowerCase().includes(q) ? 15 : 0); };
+  for (const n of N.values()) {
+    if (n.kind === 'root') continue;
+    let s = score(n.name, (n.summary || '') + ' ' + (n.exposes || []).join(' ')); if (!s) continue;
+    if (n.kind === 'file') s += 5; out.push([s, n.id, n.kind === 'unit' ? label(n.id) : n.name, kindWord(n) + ' · ' + where(n.id) + (n.summary ? ' — ' + n.summary : '')]);
+  }
+  for (const f of FLOWS.values()) { const s = score(f.name, f.summary + ' ' + f.trigger); if (s) out.push([s + 8, f.id, 'Flow: ' + f.name, f.trigger + ' — ' + f.summary]); }
+  return out.sort((a, b) => b[0] - a[0] || a[2].length - b[2].length).slice(0, 40);
+}
+
+/* ================= events ================= */
+function wire() {
+  const svg = $('#g'); let drag = null, moved = false;
+  svg.addEventListener('wheel', e => { e.preventDefault(); const r = svg.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, f = Math.exp(-e.deltaY * 0.0015), k = Math.min(3, Math.max(0.08, T.k * f)); T.x = mx - (mx - T.x) * k / T.k; T.y = my - (my - T.y) * k / T.k; T.k = k; applyT(); }, { passive: false });
+  svg.addEventListener('mousedown', e => { drag = [e.clientX - T.x, e.clientY - T.y]; moved = false; });
+  window.addEventListener('mousemove', e => { if (!drag) return; const x = e.clientX - drag[0], y = e.clientY - drag[1]; if (Math.abs(x - T.x) + Math.abs(y - T.y) > 3) { moved = true; svg.classList.add('drag'); } T.x = x; T.y = y; applyT(); });
+  window.addEventListener('mouseup', () => { drag = null; svg.classList.remove('drag'); });
+  svg.addEventListener('click', e => {
+    if (moved) return;
+    const nd = e.target.closest('.node'), ed = e.target.closest('.hit');
+    S.edge = null;
+    if (nd) return select(nd.dataset.id);
+    if (ed) { const g = SCENE.drawn[+ed.dataset.e]; if (g.list.length) { S.edge = g; S.sel = null; paintSel(); detail(); } return; }
+    select(null);
+  });
+  svg.addEventListener('dblclick', e => { const nd = e.target.closest('.node'); if (!nd) return; const n = N.get(nd.dataset.id); if (!n) return; if (n.kind === 'unit' || n.kind === 'ext') show(n.id); else enter(n.id); });
+  document.body.addEventListener('click', e => {
+    const t = e.target.closest('[data-go],[data-open],[data-impact],[data-depth],[data-sel],[data-tab],[data-tw],[data-tree],[data-tour],#copy,#fit,#up');
+    if (!t) return;
+    const d = t.dataset;
+    if (d.tw !== undefined && e.target.closest('[data-tw]')) { S.open.has(d.tw) ? S.open.delete(d.tw) : S.open.add(d.tw); return leftList(); }
+    if (d.go !== undefined) return show(d.go);
+    if (d.open !== undefined) return enter(d.open);
+    if (d.impact !== undefined) return nav('impact', d.impact, null);
+    if (d.depth) { S.depth = +d.depth; return setHash(true); }
+    if (d.sel) return select(d.sel);
+    if (d.tab) { S.tab = d.tab; return leftList(); }
+    if (d.tree !== undefined) { S.open.add(d.tree); return show(d.tree); }
+    if (d.tour !== undefined) return tourDetail(TOURS[+d.tour]);
+    if (t.id === 'fit') return fit();
+    if (t.id === 'up') { if (S.view !== 'map') return show(S.at.startsWith('flow:') ? FLOWS.get(S.at).repo : S.at); return nav('map', N.get(S.at).parent || '', S.at); }
+    if (t.id === 'copy') { const txt = impactMarkdown(); (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => t.textContent = 'Copied', () => { const a = document.createElement('textarea'); a.value = txt; a.style.cssText = 'width:100%;height:200px'; t.replaceWith(a); a.select(); }); }
+  });
+  $('#legend').addEventListener('change', e => { const c = e.target.dataset.cat; if (!c) return; e.target.checked ? S.off.delete(c) : S.off.add(c); render(); });
+  const q = $('#q'), res = $('#results');
+  let tm; q.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => {
+    const r = search(q.value);
+    res.innerHTML = r.map(x => `<div data-go="${esc(x[1])}"><b>${esc(x[2])}</b><small>${esc(x[3])}</small></div>`).join('') || (q.value.trim().length > 1 ? '<div><small>No matches</small></div>' : '');
+    res.style.display = res.innerHTML ? 'block' : 'none';
+  }, 120); });
+  q.addEventListener('keydown', e => { if (e.key === 'Enter') { const f = res.querySelector('[data-go]'); if (f) { show(f.dataset.go); q.blur(); } } if (e.key === 'Escape') { res.style.display = 'none'; q.blur(); } });
+  document.addEventListener('keydown', e => { if (e.key === '/' && document.activeElement !== q) { e.preventDefault(); q.focus(); q.select(); } });
+  document.addEventListener('click', e => { if (!e.target.closest('#searchbox')) res.style.display = 'none'; });
+  window.addEventListener('hashchange', readHash);
+  window.addEventListener('resize', fit);
+}
+
+/* ================= boot ================= */
+function start() {
+  build();
+  if (N.size <= 1) { $('#bootmsg').textContent = 'No knowledge base documents were found in the data.'; $('#pick').style.display = 'block'; return; }
+  $('#boot').style.display = 'none'; wire(); readHash();
+}
+function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+(async function () {
+  try { await loadScript('data/index.js'); } catch (e) { }
+  if (!KB.man) { $('#bootmsg').textContent = ''; $('#boot h2').textContent = 'Open a knowledge base'; $('#pick').style.display = 'block'; return; }
+  for (let i = 0; i < KB.man.files.length; i++) {
+    $('#bootmsg').textContent = `Reading ${i + 1} of ${KB.man.files.length}: ${KB.man.files[i]}`;
+    try { await loadScript('data/' + KB.man.files[i]); } catch (e) { }
+  }
+  start();
+})();
+$('#dir').addEventListener('change', async e => {
+  const files = [...e.target.files].filter(f => /\.md$/.test(f.name)); $('#pick').style.display = 'none'; $('#boot h2').textContent = 'Reading Markdown…';
+  let k = 0;
+  for (const f of files) {
+    const rel = f.webkitRelativePath.split('/').slice(1).join('/');
+    if (/^(_viewer|work|\.)/.test(rel) || /\/_kb\/audits\/|MANIFEST\.md$/.test(rel)) continue;
+    KB.doc(rel, await f.text()); if (++k % 200 === 0) $('#bootmsg').textContent = k + ' documents';
+  }
+  start();
+});
+</script>
+</body>
+</html>
